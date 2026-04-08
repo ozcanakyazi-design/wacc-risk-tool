@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Yatırım Risk Anketi — WACC Risk Primi Hesaplayıcı</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #ffffff; --bg2: #f5f5f4; --bg3: #e8e8e6;
+    --text: #1a1a18; --text2: #6b6b67; --text3: #9a9a96;
+    --border: rgba(0,0,0,0.12); --border2: rgba(0,0,0,0.22);
+    --info-bg: #e6f1fb; --info-text: #0c447c;
+    --danger-bg: #fcebeb; --danger-text: #791f1f;
+    --radius: 8px; --radius-lg: 12px;
+    --green:#1D9E75; --lime:#639922; --amber:#BA7517; --orange:#993C1D; --red:#A32D2D;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1a; --bg2: #272725; --bg3: #323230;
+      --text: #f0efeb; --text2: #a8a8a3; --text3: #6b6b67;
+      --border: rgba(255,255,255,0.1); --border2: rgba(255,255,255,0.2);
+      --info-bg: #042c53; --info-text: #b5d4f4;
+      --danger-bg: #501313; --danger-text: #f7c1c1;
+    }
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg3); color: var(--text);
+    min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; padding: 2rem 1rem 4rem;
+    font-size: 15px; line-height: 1.6;
+  }
+  header {
+    width: 100%; max-width: 680px; margin-bottom: 2rem;
+  }
+  header h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+  header p { font-size: 13px; color: var(--text2); }
+  #app {
+    width: 100%; max-width: 680px;
+    background: var(--bg); border-radius: var(--radius-lg);
+    border: 0.5px solid var(--border);
+    padding: 2rem;
+  }
+  input[type=text], input[type=number], select {
+    display: block; width: 100%; padding: 8px 12px;
+    font-size: 14px; font-family: inherit; color: var(--text);
+    background: var(--bg); border: 0.5px solid var(--border2);
+    border-radius: var(--radius); outline: none;
+    transition: border-color 0.15s;
+  }
+  input:focus, select:focus { border-color: var(--text2); }
+  select { cursor: pointer; }
+  button {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 9px 18px; font-size: 14px; font-family: inherit;
+    font-weight: 500; cursor: pointer; border-radius: var(--radius);
+    border: 0.5px solid var(--border2);
+    background: var(--bg); color: var(--text);
+    transition: background 0.12s, transform 0.08s;
+  }
+  button:hover { background: var(--bg2); }
+  button:active { transform: scale(0.98); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  label { display: block; font-size: 12px; color: var(--text2); margin-bottom: 5px; }
+  h2 { font-size: 18px; font-weight: 500; margin-bottom: 1.25rem; }
+  footer {
+    margin-top: 2rem; font-size: 12px; color: var(--text3); text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Yatırım Risk Anketi</h1>
+  <p>Proje bazlı WACC risk primi hesaplayıcı — yönetim değerlendirmelerine dayalı hurdle rate belirleme aracı</p>
+</header>
+
+<div id="app"></div>
+
+<footer>Özcan Akyazı · Brisa Bridgestone Sabancı FP&amp;A</footer>
+
+<script>
+const CATEGORIES = [
+  { id:'pazar', name:'Pazar riski', questions:[
+    'Hedef pazarın büyüme potansiyelini ne kadar belirsiz buluyorsunuz?',
+    'Müşteri talebindeki volatiliteyi nasıl değerlendiriyorsunuz?',
+    'Projenin fiyatlama gücünü ne kadar kısıtlı buluyorsunuz?'
+  ]},
+  { id:'makro', name:'Makro & düzenleyici risk', questions:[
+    'Kur ve faiz riskinin nakit akışlarına etkisini ne kadar büyük görüyorsunuz?',
+    'Enflasyonun proje gelir ve maliyetlerine etkisini nasıl değerlendiriyorsunuz?',
+    'Düzenleyici veya politik risk seviyesini nasıl görüyorsunuz?'
+  ]},
+  { id:'rekabet', name:'Rekabet riski', questions:[
+    'Sektördeki rekabet yoğunluğunu ne kadar yüksek buluyorsunuz?',
+    'Rakip tepkisi ve misilleme riskini nasıl değerlendiriyorsunuz?',
+    'Sürdürülebilir rekabet avantajı yaratmayı ne kadar zor görüyorsunuz?'
+  ]},
+  { id:'teknoloji', name:'Teknoloji riski', questions:[
+    'Teknolojik geçersizleşme riskini ne kadar yüksek buluyorsunuz?',
+    'Uygulama ve entegrasyon zorluğunu nasıl değerlendiriyorsunuz?',
+    'Kullanılacak teknolojinin olgunluk düzeyini ne kadar düşük buluyorsunuz?'
+  ]},
+  { id:'isletme', name:'İşletme sermayesi riski', questions:[
+    'Projenin nakit dönüşüm döngüsüne etkisini nasıl değerlendiriyorsunuz?',
+    'Tahsilat ve stok riskini nasıl görüyorsunuz?',
+    'Finansman ihtiyacındaki belirsizliği ne kadar yüksek buluyorsunuz?'
+  ]},
+  { id:'buyukluk', name:'Büyüklük & kapasite', questions:[
+    'Proje büyüklüğünün şirket bilançosuna oranını ne kadar yüksek buluyorsunuz?',
+    'Mevcut yönetim kapasitesinin bu projeyi taşıyıp taşıyamayacağını nasıl değerlendiriyorsunuz?',
+    'Diğer projelerle kaynak çakışmasını ne kadar kritik görüyorsunuz?'
+  ]}
+];
+
+const SCORE_LABELS = ['','Çok düşük','Düşük','Orta','Yüksek','Çok yüksek'];
+const RISK_LEVELS = [
+  { max:1.8, label:'Çok düşük risk', color:'#1D9E75' },
+  { max:2.6, label:'Düşük risk', color:'#639922' },
+  { max:3.4, label:'Orta risk', color:'#BA7517' },
+  { max:4.2, label:'Yüksek risk', color:'#993C1D' },
+  { max:99,  label:'Çok yüksek risk', color:'#A32D2D' }
+];
+const PROJECT_TYPES = ['Kapasite genişletme','Maliyet optimizasyonu','Yeni ürün / pazar','Dijital dönüşüm','Altyapı yenileme','Ar-Ge / inovasyon','Diğer'];
+const ROLES = ['CEO','CFO','COO','CMO','CTO','İlgili fonksiyon lideri','Finans direktörü','Strateji direktörü','Diğer'];
+const SCORE_COLORS = ['','#1D9E75','#639922','#BA7517','#993C1D','#A32D2D'];
+
+const S = {
+  step:1,
+  project:{ name:'', type:'Kapasite genişletme', baseWacc:'12.0', maxPremium:'3.0' },
+  evaluators:[], evalIdx:0, catIdx:0,
+  newEval:{ name:'', role:'CEO' }
+};
+
+const getRiskLevel = sc => RISK_LEVELS.find(r=>sc<r.max) || RISK_LEVELS[RISK_LEVELS.length-1];
+
+function computeResults(){
+  const ne = S.evaluators.length; if(!ne) return null;
+  const catScores = CATEGORIES.map((_,ci)=>{
+    const evAvgs = S.evaluators.map(ev=>{
+      const qs = CATEGORIES[ci].questions.map((_,qi)=>(ev.scores[ci]||{})[qi]||3);
+      return qs.reduce((a,b)=>a+b,0)/qs.length;
+    });
+    return evAvgs.reduce((a,b)=>a+b,0)/evAvgs.length;
+  });
+  const overall = catScores.reduce((a,b)=>a+b,0)/catScores.length;
+  const base = parseFloat(S.project.baseWacc)||12;
+  const maxP = parseFloat(S.project.maxPremium)||3;
+  const premium = ((overall-1)/4)*maxP;
+  return { catScores, overall, premium, hurdle:base+premium, base, maxP };
+}
+
+window.goStep  = s => { S.step=s; render(); };
+window.upProj  = (f,v) => { S.project[f]=v; };
+window.upNew   = (f,v) => { S.newEval[f]=v; };
+window.addEval = () => {
+  const name = document.getElementById('en').value.trim();
+  const role = document.getElementById('er').value;
+  if(!name) return;
+  S.evaluators.push({id:Date.now(),name,role,scores:{}});
+  S.newEval={name:'',role:'CEO'}; render();
+};
+window.removeEval = id => { S.evaluators=S.evaluators.filter(e=>e.id!==id); render(); };
+window.startSurvey = () => { S.evalIdx=0; S.catIdx=0; S.step=3; render(); };
+window.setScore = (ci,qi,score) => {
+  const ev = S.evaluators[S.evalIdx];
+  if(!ev.scores[ci]) ev.scores[ci]={};
+  ev.scores[ci][qi]=score; render();
+};
+window.surveyNext = () => {
+  if(S.catIdx<CATEGORIES.length-1){ S.catIdx++; }
+  else if(S.evalIdx<S.evaluators.length-1){ S.evalIdx++; S.catIdx=0; }
+  else { S.step=4; }
+  render();
+};
+window.surveyBack = () => {
+  if(S.catIdx>0){ S.catIdx--; }
+  else if(S.evalIdx>0){ S.evalIdx--; S.catIdx=CATEGORIES.length-1; }
+  else { S.step=2; }
+  render();
+};
+
+window.exportPDF = () => {
+  const r = computeResults(); if(!r) return;
+  const lv = getRiskLevel(r.overall);
+  const catRows = CATEGORIES.map((c,i)=>`
+    <tr>
+      <td style="padding:6px 8px;border-bottom:1px solid #eee;">${c.name}</td>
+      <td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:center;">${r.catScores[i].toFixed(2)}</td>
+      <td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:center;">${getRiskLevel(r.catScores[i]).label}</td>
+    </tr>`).join('');
+  const evalRows = S.evaluators.map(ev=>{
+    const cells = CATEGORIES.map((_,ci)=>{
+      const qs=CATEGORIES[ci].questions.map((_,qi)=>(ev.scores[ci]||{})[qi]||3);
+      return `<td style="text-align:center;padding:5px;">${(qs.reduce((a,b)=>a+b,0)/qs.length).toFixed(1)}</td>`;
+    }).join('');
+    const allAvgs=CATEGORIES.map((_,ci)=>{const qs=CATEGORIES[ci].questions.map((_,qi)=>(ev.scores[ci]||{})[qi]||3);return qs.reduce((a,b)=>a+b,0)/qs.length;});
+    const ov=allAvgs.reduce((a,b)=>a+b,0)/allAvgs.length;
+    return `<tr style="border-bottom:1px solid #eee;"><td style="padding:5px 8px;">${ev.name} <span style="color:#888;font-size:11px;">(${ev.role})</span></td>${cells}<td style="text-align:center;font-weight:600;padding:5px;">${ov.toFixed(2)}</td></tr>`;
+  }).join('');
+  const catThs = CATEGORIES.map(c=>`<th style="padding:5px;font-size:11px;">${c.name.split(' ')[0]}</th>`).join('');
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Risk Raporu — ${S.project.name||'Proje'}</title>
+  <style>body{font-family:Arial,sans-serif;max-width:900px;margin:40px auto;color:#1a1a18;font-size:13px;}
+  h1{font-size:20px;margin-bottom:4px;}h2{font-size:15px;font-weight:600;margin:24px 0 10px;border-bottom:1px solid #ddd;padding-bottom:4px;}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0;}
+  .card{background:#f5f5f4;border-radius:8px;padding:12px 16px;}
+  .card .label{font-size:11px;color:#6b6b67;margin-bottom:3px;}
+  .card .value{font-size:20px;font-weight:600;}
+  .highlight{background:#fff;border:1.5px solid #1a1a18;}
+  .badge{display:inline-block;padding:4px 12px;border-radius:6px;font-weight:600;font-size:13px;color:white;background:${lv.color};}
+  table{width:100%;border-collapse:collapse;font-size:12px;}
+  th{text-align:left;padding:6px 8px;background:#f5f5f4;font-weight:600;}
+  footer{margin-top:48px;font-size:11px;color:#9a9a96;border-top:1px solid #eee;padding-top:10px;}
+  </style></head><body>
+  <h1>Yatırım Risk Analizi Raporu</h1>
+  <p style="color:#6b6b67;font-size:12px;">${new Date().toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric'})}</p>
+  <h2>Proje bilgileri</h2>
+  <p><strong>Proje:</strong> ${S.project.name||'—'} &nbsp;·&nbsp; <strong>Tip:</strong> ${S.project.type}</p>
+  <p><strong>Değerlendiriciler:</strong> ${S.evaluators.map(e=>`${e.name} (${e.role})`).join(', ')}</p>
+  <h2>Sonuç</h2>
+  <div class="grid">
+    <div class="card"><div class="label">Baz WACC</div><div class="value">%${r.base.toFixed(1)}</div></div>
+    <div class="card"><div class="label">Risk skoru</div><div class="value">${r.overall.toFixed(2)} / 5</div></div>
+    <div class="card"><div class="label">Risk primi</div><div class="value">+%${r.premium.toFixed(2)}</div></div>
+    <div class="card highlight"><div class="label">Hurdle rate</div><div class="value">%${r.hurdle.toFixed(2)}</div></div>
+  </div>
+  <p>Risk seviyesi: <span class="badge">${lv.label}</span></p>
+  <p style="margin-top:8px;font-size:12px;color:#6b6b67;">Hesaplama: prim = (${r.overall.toFixed(2)} − 1) / 4 × %${r.maxP.toFixed(1)} = %${r.premium.toFixed(2)} &nbsp;·&nbsp; maks. prim %${r.maxP.toFixed(1)} (skor 5/5 için)</p>
+  <h2>Kategori bazlı risk skorları</h2>
+  <table><thead><tr><th>Kategori</th><th style="text-align:center;">Skor</th><th style="text-align:center;">Seviye</th></tr></thead><tbody>${catRows}</tbody></table>
+  <h2>Değerlendirici detayı</h2>
+  <table><thead><tr><th>Değerlendirici</th>${catThs}<th style="text-align:center;">Ort.</th></tr></thead><tbody>${evalRows}</tbody></table>
+  <footer>Özcan Akyazı · FP&A · WACC Risk Primi Hesaplayıcı</footer>
+  </body></html>`;
+  const w = window.open('','_blank');
+  w.document.write(html); w.document.close();
+  setTimeout(()=>w.print(),600);
+};
+
+function step1(){
+  return `<p style="font-size:12px;color:var(--text2);margin:0 0 1.5rem;letter-spacing:0.05em;">ADIM 1 / 3 — Proje bilgileri</p>
+  <h2>Projeyi tanımlayın</h2>
+  <div style="display:flex;flex-direction:column;gap:14px;margin-bottom:1.5rem;">
+    <div>
+      <label>Proje adı</label>
+      <input type="text" value="${S.project.name}" oninput="upProj('name',this.value)" placeholder="örn. Hat 3 kapasite artırımı" />
+    </div>
+    <div>
+      <label>Proje tipi</label>
+      <select onchange="upProj('type',this.value)">
+        ${PROJECT_TYPES.map(t=>`<option value="${t}" ${S.project.type===t?'selected':''}>${t}</option>`).join('')}
+      </select>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+      <div>
+        <label>Şirket WACC (%)</label>
+        <input type="number" value="${S.project.baseWacc}" step="0.1" min="0" max="100" oninput="upProj('baseWacc',this.value)" />
+      </div>
+      <div>
+        <label>Maksimum risk primi (%)</label>
+        <input type="number" value="${S.project.maxPremium}" step="0.1" min="0" max="20" oninput="upProj('maxPremium',this.value)" />
+      </div>
+    </div>
+  </div>
+  <div style="background:var(--bg2);border-radius:var(--radius);padding:12px 14px;margin-bottom:1.5rem;font-size:12px;color:var(--text2);line-height:1.7;">
+    <strong style="font-weight:500;">Maks. risk primi:</strong> ortalama puan 5/5 olduğunda baz WACC üzerine eklenecek maksimum ek getiri eşiği. Örneğin 3% girildiyse, orta risk skoru (~3) için +%1.5 eklenir.
+  </div>
+  <button onclick="goStep(2)" style="width:100%;">İleri →</button>`;
+}
+
+function step2(){
+  const list = S.evaluators.length===0
+    ? `<p style="font-size:13px;color:var(--text2);padding:8px 0;">Henüz değerlendirici eklenmedi.</p>`
+    : S.evaluators.map(e=>`
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:0.5px solid var(--border);">
+        <div>
+          <span style="font-weight:500;font-size:13px;">${e.name}</span>
+          <span style="font-size:12px;color:var(--text2);margin-left:8px;">${e.role}</span>
+        </div>
+        <button onclick="removeEval(${e.id})" style="font-size:11px;padding:3px 10px;color:var(--danger-text);border-color:var(--danger-text);">Kaldır</button>
+      </div>`).join('');
+  return `<p style="font-size:12px;color:var(--text2);margin:0 0 1.5rem;letter-spacing:0.05em;">ADIM 2 / 3 — Değerlendiriciler</p>
+  <h2>Kimi davet ediyorsunuz?</h2>
+  <p style="font-size:13px;color:var(--text2);margin:-0.5rem 0 1.5rem;line-height:1.6;">CEO, CFO ve ilgili fonksiyon liderlerini ekleyin. Risk anketi her biri için ayrı doldurulacak; sonuçta ortalamaları alınacak.</p>
+  <div style="border:0.5px solid var(--border);border-radius:var(--radius-lg);padding:14px;margin-bottom:1.5rem;">
+    <p style="font-size:11px;font-weight:500;margin:0 0 10px;color:var(--text2);letter-spacing:0.05em;">EKLENMİŞ DEĞERLENDİRİCİLER (${S.evaluators.length})</p>
+    ${list}
+  </div>
+  <div style="background:var(--bg2);border-radius:var(--radius);padding:14px;margin-bottom:1.5rem;">
+    <p style="font-size:12px;font-weight:500;margin:0 0 10px;">Yeni değerlendirici ekle</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
+      <div>
+        <label>Ad soyad</label>
+        <input type="text" id="en" placeholder="örn. Mehmet Yılmaz" />
+      </div>
+      <div>
+        <label>Unvan</label>
+        <select id="er">
+          ${ROLES.map(r=>`<option value="${r}">${r}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <button onclick="addEval()" style="width:100%;">+ Ekle</button>
+  </div>
+  <div style="display:flex;gap:10px;">
+    <button onclick="goStep(1)" style="flex:1;">← Geri</button>
+    <button onclick="startSurvey()" style="flex:2;" ${S.evaluators.length===0?'disabled':''}>Ankete başla →</button>
+  </div>`;
+}
+
+function step3(){
+  const ev  = S.evaluators[S.evalIdx];
+  const cat = CATEGORIES[S.catIdx];
+  const total = S.evaluators.length * CATEGORIES.length;
+  const cur   = S.evalIdx * CATEGORIES.length + S.catIdx + 1;
+  const pct   = (cur/total)*100;
+  const catSc = ev.scores[S.catIdx]||{};
+  const allAns = cat.questions.every((_,qi)=>catSc[qi]!==undefined);
+  const isLast = S.evalIdx===S.evaluators.length-1 && S.catIdx===CATEGORIES.length-1;
+
+  const pills = CATEGORIES.map((c,i)=>{
+    const active=i===S.catIdx;
+    return `<span style="font-size:10px;padding:3px 8px;border-radius:var(--radius);white-space:nowrap;border:0.5px solid var(--border);background:${active?'var(--text)':'var(--bg2)'};color:${active?'var(--bg)':'var(--text2)'};">${c.name}</span>`;
+  }).join('');
+
+  const qHTML = cat.questions.map((q,qi)=>{
+    const sel = catSc[qi];
+    const btns = [1,2,3,4,5].map(sc=>{
+      const on = sel===sc;
+      return `<button onclick="setScore(${S.catIdx},${qi},${sc})" title="${SCORE_LABELS[sc]}" style="${on?`background:${SCORE_COLORS[sc]};color:white;border-color:${SCORE_COLORS[sc]};`:''}padding:6px 0;width:46px;font-size:13px;font-weight:500;">${sc}</button>`;
+    }).join('');
+    return `<div style="margin-bottom:20px;padding-bottom:20px;border-bottom:0.5px solid var(--border);">
+      <p style="font-size:13px;margin:0 0 10px;line-height:1.65;">${qi+1}. ${q}</p>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${btns}
+        ${sel?`<span style="font-size:11px;color:var(--text2);margin-left:4px;">${SCORE_LABELS[sel]}</span>`:''}
+      </div>
+    </div>`;
+  }).join('');
+
+  return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+    <p style="font-size:12px;color:var(--text2);">
+      <strong style="font-weight:500;">${ev.name}</strong> <span style="color:var(--text3);">(${ev.role})</span> — ${S.evalIdx+1}/${S.evaluators.length}. değerlendirici
+    </p>
+    <p style="font-size:12px;color:var(--text3);">${cur} / ${total}</p>
+  </div>
+  <div style="height:3px;background:var(--bg3);border-radius:2px;margin-bottom:1.5rem;overflow:hidden;">
+    <div style="height:100%;width:${pct.toFixed(0)}%;background:var(--text);border-radius:2px;transition:width 0.3s;"></div>
+  </div>
+  <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:1.25rem;">${pills}</div>
+  <div style="margin-bottom:1.25rem;">
+    <h2 style="margin-bottom:3px;">${cat.name}</h2>
+    <p style="font-size:11px;color:var(--text3);">1 = Çok düşük risk &nbsp;·&nbsp; 5 = Çok yüksek risk</p>
+  </div>
+  ${qHTML}
+  <div style="display:flex;gap:10px;margin-top:4px;">
+    <button onclick="surveyBack()" style="flex:1;">← Geri</button>
+    <button onclick="surveyNext()" style="flex:2;" ${!allAns?'disabled':''}>${isLast?'Sonuçları gör →':'Devam →'}</button>
+  </div>
+  ${!allAns?`<p style="font-size:11px;color:var(--text3);text-align:center;margin:10px 0 0;">Devam etmek için tüm soruları yanıtlayın.</p>`:''}`;
+}
+
+function step4(){
+  const r=computeResults(); if(!r) return '';
+  const lv=getRiskLevel(r.overall);
+
+  const catBars = CATEGORIES.map((c,i)=>{
+    const sc=r.catScores[i];
+    const pct=((sc-1)/4)*100;
+    const clv=getRiskLevel(sc);
+    return `<div style="margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;">
+        <span style="font-size:13px;">${c.name}</span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:11px;color:var(--text2);">${clv.label}</span>
+          <span style="font-size:13px;font-weight:500;">${sc.toFixed(2)}</span>
+        </div>
+      </div>
+      <div style="height:5px;background:var(--bg3);border-radius:3px;overflow:hidden;">
+        <div style="height:100%;width:${pct.toFixed(1)}%;background:${clv.color};border-radius:3px;"></div>
+      </div>
+    </div>`;
+  }).join('');
+
+  const catThs = CATEGORIES.map(c=>`<th style="text-align:center;padding:5px 6px;font-weight:500;font-size:10px;color:var(--text2);white-space:nowrap;">${c.name.split(' ')[0]}</th>`).join('');
+  const evalRows = S.evaluators.map(ev=>{
+    const cells=CATEGORIES.map((_,ci)=>{
+      const qs=CATEGORIES[ci].questions.map((_,qi)=>(ev.scores[ci]||{})[qi]||3);
+      return `<td style="text-align:center;font-size:12px;padding:6px;">${(qs.reduce((a,b)=>a+b,0)/qs.length).toFixed(1)}</td>`;
+    }).join('');
+    const allA=CATEGORIES.map((_,ci)=>{const qs=CATEGORIES[ci].questions.map((_,qi)=>(ev.scores[ci]||{})[qi]||3);return qs.reduce((a,b)=>a+b,0)/qs.length;});
+    const ov=allA.reduce((a,b)=>a+b,0)/allA.length;
+    return `<tr style="border-bottom:0.5px solid var(--border);">
+      <td style="padding:6px 6px;font-size:12px;white-space:nowrap;">${ev.name} <span style="color:var(--text3);font-size:10px;">${ev.role}</span></td>
+      ${cells}
+      <td style="text-align:center;font-size:12px;font-weight:500;padding:6px;">${ov.toFixed(2)}</td>
+    </tr>`;
+  }).join('');
+
+  return `<div style="display:flex;align-items:baseline;gap:10px;margin-bottom:1.5rem;flex-wrap:wrap;">
+    <h2 style="margin:0;">${S.project.name||'Proje'}</h2>
+    <span style="font-size:13px;color:var(--text2);">${S.project.type}</span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:1.5rem;">
+    ${[['Baz WACC','%'+r.base.toFixed(1)],['Risk skoru',r.overall.toFixed(2)+' / 5'],['Risk primi','+%'+r.premium.toFixed(2)],['Hurdle rate','%'+r.hurdle.toFixed(2)]].map(([l,v],i)=>`
+    <div style="background:${i===3?'var(--bg)':'var(--bg2)'};border:${i===3?'0.5px solid var(--border2)':'none'};border-radius:var(--radius);padding:12px 14px;">
+      <p style="font-size:11px;color:var(--text2);margin:0 0 4px;">${l}</p>
+      <p style="font-size:20px;font-weight:500;margin:0;">${v}</p>
+    </div>`).join('')}
+  </div>
+  <div style="padding:12px 16px;border-radius:var(--radius);background:var(--bg2);border-left:3px solid ${lv.color};margin-bottom:1.5rem;">
+    <p style="font-size:14px;margin:0;font-weight:500;">${lv.label}</p>
+    <p style="font-size:12px;color:var(--text2);margin:5px 0 0;">
+      Baz WACC %${r.base.toFixed(1)} + risk primi %${r.premium.toFixed(2)} = <strong style="font-weight:500;">%${r.hurdle.toFixed(2)} hurdle rate</strong>
+      &nbsp;·&nbsp; formül: prim = (skor−1)/4 × %${r.maxP.toFixed(1)}
+    </p>
+  </div>
+  <div style="border:0.5px solid var(--border);border-radius:var(--radius-lg);padding:16px;margin-bottom:1.5rem;">
+    <p style="font-size:11px;font-weight:500;margin:0 0 14px;color:var(--text2);letter-spacing:0.05em;">KATEGORİ BAZLI RİSK SKORLARI</p>
+    ${catBars}
+    <p style="font-size:10px;color:var(--text3);margin:12px 0 0;">Eşit ağırlıklı (her kategori 1/6) · prim = (skor−1)/4 × maks. prim</p>
+  </div>
+  <div style="margin-bottom:1.5rem;overflow-x:auto;">
+    <p style="font-size:11px;font-weight:500;margin:0 0 10px;color:var(--text2);letter-spacing:0.05em;">DEĞERLENDİRİCİ DETAYI</p>
+    <table style="width:100%;border-collapse:collapse;">
+      <thead><tr style="border-bottom:0.5px solid var(--border2);">
+        <th style="text-align:left;padding:5px 6px;font-weight:500;font-size:12px;">Değerlendirici</th>
+        ${catThs}
+        <th style="text-align:center;padding:5px 6px;font-weight:500;font-size:12px;">Ort.</th>
+      </tr></thead>
+      <tbody>${evalRows}</tbody>
+    </table>
+  </div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;">
+    <button onclick="goStep(1)" style="flex:1;">← Yeniden başlat</button>
+    <button onclick="exportPDF()" style="flex:2;">PDF olarak kaydet</button>
+  </div>`;
+}
+
+function render(){
+  const app = document.getElementById('app');
+  if(S.step===1) app.innerHTML=step1();
+  else if(S.step===2) app.innerHTML=step2();
+  else if(S.step===3) app.innerHTML=step3();
+  else if(S.step===4) app.innerHTML=step4();
+}
+
+render();
+</script>
+</body>
+</html>
